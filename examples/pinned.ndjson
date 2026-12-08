@@ -1,0 +1,5 @@
+{"op":"open","batch":"model.1","workers":[{"id":"reference","min":0,"max":0},{"id":"west","min":-100,"max":100}],"anchors":[{"a":"west","b":"reference","left":9,"right":3}],"probes":[],"rollback":"old"}
+{"op":"offer","batch":"model.1","routes":[{"id":"media","worker":"west","score":9,"limit":3,"side":"high"}]}
+{"op":"report","batch":"model.1","routes":["media"]}
+{"op":"issue","batch":"model.1"}
+{"op":"close","batch":"model.1"}

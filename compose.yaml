@@ -1,0 +1,6 @@
+services:
+  anchor:
+    build: .
+    network_mode: none
+    read_only: true
+    command: ["examples/shadow.ndjson"]

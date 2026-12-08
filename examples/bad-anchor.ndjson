@@ -1,0 +1,3 @@
+{"op":"open","batch":"bad","workers":[{"id":"a","min":0,"max":0},{"id":"b","min":0,"max":0}],"anchors":[{"a":"a","b":"b","left":1,"right":2}],"probes":[],"rollback":null}
+{"op":"open","batch":"good","workers":[{"id":"a","min":0,"max":0}],"anchors":[],"probes":[],"rollback":null}
+{"op":"close","batch":"good"}

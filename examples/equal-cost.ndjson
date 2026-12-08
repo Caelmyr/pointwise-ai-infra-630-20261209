@@ -1,0 +1,4 @@
+{"op":"open","batch":"shadow","workers":[{"id":"east","min":-1,"max":1},{"id":"bulk","min":-1,"max":1}],"anchors":[],"probes":[{"worker":"east","sample":"rescan-east","local":31,"shared":false},{"worker":"bulk","sample":"rescan-bulk","local":31,"shared":false}],"rollback":"last-good"}
+{"op":"offer","batch":"shadow","routes":[{"id":"east.00","worker":"east","score":0,"limit":0,"side":"high"},{"id":"east.01","worker":"east","score":0,"limit":0,"side":"low"},{"id":"bulk.00","worker":"bulk","score":0,"limit":1,"side":"high"},{"id":"bulk.01","worker":"bulk","score":0,"limit":1,"side":"high"},{"id":"bulk.02","worker":"bulk","score":0,"limit":1,"side":"high"},{"id":"bulk.03","worker":"bulk","score":0,"limit":1,"side":"high"},{"id":"bulk.04","worker":"bulk","score":0,"limit":1,"side":"high"}]}
+{"op":"report","batch":"shadow","routes":["east.00","east.01","bulk.00","bulk.01","bulk.02","bulk.03","bulk.04"]}
+{"op":"issue","batch":"shadow"}
