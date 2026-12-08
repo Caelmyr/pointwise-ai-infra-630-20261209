@@ -81,6 +81,32 @@ class TestFit(unittest.TestCase):
         self.assertEqual((low.low,low.high,low.state),(i64,i64,'hold'))
         self.assertEqual((overflow.low,overflow.high,overflow.state),(i64+1,i64+1,'enable'))
 
+    def test_compare_keeps_exact_origin_interval_not_midpoint(self):
+        # canonical = local - origin for every admitted origin
+        fit=Fit(workers(('a',-2,3),('b',3,10)),[Anchor('a','b',13,17)])
+        part,relative=fit.coordinate('b')
+        self.assertEqual((part.floor,part.ceiling,relative),(-1,3,4))
+        span=fit.compare(Route('x','b',20,17,True))
+        self.assertEqual((span.low,span.high),(13,17))
+        self.assertEqual(span.state,'unknown')
+        pinned=fit.compare(Route('y','a',6,6,True))
+        self.assertEqual((pinned.low,pinned.high,pinned.state),(3,7,'unknown'))
+
+    def test_interval_gate_states_at_each_boundary(self):
+        fit=Fit(workers(('a',-1,1)),[])
+        rows={
+            'on':Route('on','a',0,0,True),       # canonical -1..1 around limit 0
+            'under':Route('under','a',0,2,True),
+            'over':Route('over','a',0,-2,True),
+            'low-on':Route('low-on','a',0,0,False),
+        }
+        wanted={'on':'unknown','under':'hold','over':'enable','low-on':'unknown'}
+        for name,route in rows.items():
+            with self.subTest(name=name):
+                match=fit.compare(route)
+                self.assertEqual((match.low,match.high),(-1,1))
+                self.assertEqual(match.state,wanted[name])
+
     def test_gate_bounds_preserve_strict_low_side(self):
         for high,lo,hi,state in [(True,-1,0,'unknown'),(False,-1,0,'unknown'),
                                   (True,0,1,'enable'),(False,0,1,'hold'),

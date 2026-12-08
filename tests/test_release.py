@@ -102,3 +102,72 @@ class TestRelease(unittest.TestCase):
         batch.add([Route('route','a',8,5,True)])
         self.assertEqual(batch.tally()['counts'],{'enable':1,'hold':0,'unknown':0})
         self.assertEqual(batch.issue(),{'state':'no_probe','probe':None})
+
+
+def desk(probes, routes, rollback='last-good'):
+    snap={name:Worker(name,-1,1) for name in {r.worker for r in routes}
+          } | {p.worker:Worker(p.worker,-1,1) for p in probes}
+    batch=Batch('shadow',1,snap,[],probes,rollback)
+    batch.add(routes)
+    return batch
+
+
+class TestPlannerContract(unittest.TestCase):
+    def route(self, worker, index, high):
+        side = 'high' if high else 'low'
+        return Route(f'{worker}.{index}', worker, 0, 0, high)
+
+    def test_guarantee_counts_unknown_routes_only(self):
+        # 1 high + 1 low unknown: one enable is guaranteed on either side
+        routes=[self.route('east',0,True),self.route('east',1,False)]
+        batch=desk([Probe('east','rescan-east',31,False)],routes)
+        probe=batch.issue()['probe']
+        self.assertEqual((probe['guaranteed'],probe['retained']),(1,True))
+
+    def test_one_sided_unknown_set_guarantees_nothing(self):
+        # Five high-side unknowns all stay held when the origin hits the top, so
+        # the check is eligible but its guaranteed minimum is zero.
+        routes=[self.route('bulk',i,True) for i in range(5)]
+        batch=desk([Probe('bulk','rescan-bulk',31,True)],routes)
+        receipt=batch.issue()
+        self.assertEqual(receipt['state'],'issued')
+        self.assertEqual(receipt['probe']['guaranteed'],0)
+
+    def test_dominated_shared_sample_is_not_issued(self):
+        # The bulk check guarantees zero enables and spends rollback; the east
+        # check guarantees one and keeps the receipt, so bulk is uncontractual.
+        routes=[self.route('east',0,True),self.route('east',1,False)]
+        routes += [self.route('bulk',i,True) for i in range(5)]
+        probes=[Probe('east','rescan-east',31,False),Probe('bulk','rescan-bulk',31,True)]
+        probe=desk(probes,routes).issue()['probe']
+        self.assertEqual(probe['worker'],'east')
+        self.assertTrue(probe['retained'])
+        self.assertEqual(probe['guaranteed'],1)
+
+    def test_equal_cost_prefers_retained_rollback(self):
+        routes=[self.route('east',0,True),self.route('east',1,False),
+                self.route('bulk',0,True),self.route('bulk',1,False)]
+        probes=[Probe('east','east-spare',31,False),Probe('bulk','bulk-shared',31,True)]
+        probe=desk(probes,routes).issue()['probe']
+        self.assertEqual(probe['sample'],'east-spare')
+        self.assertTrue(probe['retained'])
+
+    def test_more_guarantees_win_even_without_rollback(self):
+        # north: 2+2 unknown -> guaranteed 2 (shared); east: 1+1 -> guaranteed 1 (spare)
+        routes=[self.route('east',0,True),self.route('east',1,False)]
+        routes += [self.route('north',i,True) for i in range(2)]
+        routes += [self.route('north',2+i,False) for i in range(2)]
+        probes=[Probe('east','rescan-east',31,False),Probe('north','rescan-north',31,True)]
+        probe=desk(probes,routes).issue()['probe']
+        self.assertEqual(probe['worker'],'north')
+        self.assertEqual((probe['guaranteed'],probe['retained']),(2,False))
+
+    def test_resolved_routes_do_not_count_toward_eligibility(self):
+        snap={'pinned':Worker('pinned',0,0),'live':Worker('live',-1,1)}
+        batch=Batch('b',1,snap,[],
+                    [Probe('pinned','dead',5,False),Probe('live','alive',5,False)],'rb')
+        batch.add([Route('settled','pinned',5,5,True),
+                   self.route('live',0,True),self.route('live',1,False)])
+        probe=batch.issue()['probe']
+        self.assertEqual(probe['sample'],'alive')
+        self.assertEqual(probe['guaranteed'],1)

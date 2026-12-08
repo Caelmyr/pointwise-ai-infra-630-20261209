@@ -154,3 +154,44 @@ class TestRoundTrip(unittest.TestCase):
         self.assertEqual(rows[2]['routes'],0)
         self.assertEqual(rows[2]['rollback'],'prior')
         self.assertEqual(rows[2]['counts'],{'enable':0,'hold':0,'unknown':0})
+
+    def test_shadow_reports_exact_intervals_and_rejects_dominated_bulk(self):
+        source=ROOT/'examples/shadow.ndjson'
+        process=subprocess.run(CLI,input=source.read_bytes(),capture_output=True,cwd=ROOT,timeout=15)
+        rows=[json.loads(line) for line in process.stdout.splitlines()]
+        self.assertEqual(process.returncode,0)
+        report={row['route']:row for row in rows[2]['reports']}
+        self.assertEqual(report['east.00'],
+                         {'route':'east.00','worker':'east','low':-1,'high':1,'state':'unknown'})
+        self.assertTrue(all(row['state']=='unknown' for row in rows[2]['reports']))
+        probe=rows[3]['probe']
+        self.assertNotEqual(probe['worker'],'bulk')
+        self.assertEqual(probe['guaranteed'],2)
+        self.assertFalse(probe['retained'])
+
+    def test_equal_cost_keeps_rollback_with_the_spare_east_probe(self):
+        source=ROOT/'examples/equal-cost.ndjson'
+        process=subprocess.run(CLI,input=source.read_bytes(),capture_output=True,cwd=ROOT,timeout=15)
+        rows=[json.loads(line) for line in process.stdout.splitlines()]
+        self.assertEqual(process.returncode,0)
+        probe=rows[3]['probe']
+        self.assertEqual((probe['worker'],probe['guaranteed'],probe['retained']),('east',1,True))
+
+    def test_shadow_issue_then_complete_and_status_share_one_entry_point(self):
+        name='shadow'
+        events=[json.loads(line) for line in (ROOT/'examples/shadow.ndjson').read_bytes().splitlines()]
+        probe=events[-1]  # issue request placeholder; real token comes from receipt
+        process,rows=run(events)
+        issued=rows[3]['probe']
+        self.assertEqual(issued['worker'],'north')
+        follow=[event('complete',name,token=issued['token'],sample=issued['sample'],reference=30),
+                event('report',name,routes=['north.00','north.02']),
+                event('status',name),event('close',name)]
+        process,tail=run(events+follow)
+        self.assertEqual(process.returncode,0)
+        self.assertEqual(tail[4]['state'],'completed')
+        states={row['route']:row['state'] for row in tail[5]['reports']}
+        self.assertEqual(states,{'north.00':'hold','north.02':'enable'})
+        self.assertEqual(tail[6]['counts'],{'enable':2,'hold':2,'unknown':7})
+        self.assertIsNone(tail[6]['rollback'])
+        self.assertEqual(tail[7]['rollback'],None)

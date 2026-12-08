@@ -52,9 +52,11 @@ class Fit:
 
     def compare(self, route):
         part, relative = self.coordinate(route.worker)
-        middle = (part.floor + part.ceiling) // 2
-        score = route.score - relative - middle
-        return Match(route, part.key, score, score)
+        # canonical = local - origin; origin ranges over the admitted component
+        # bounds, so the canonical score keeps the exact integer interval below.
+        low = route.score - relative - part.ceiling
+        high = route.score - relative - part.floor
+        return Match(route, part.key, low, high)
 
     def constrain(self, worker, local, canonical):
         part, relative = self.coordinate(worker)
